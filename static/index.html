@@ -1,0 +1,1810 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>BioCopilot Research Assistant</title>
+    <style>
+        *, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+        :root {
+            --bg-deep: #060a14;
+            --bg-primary: #0a0e1a;
+            --bg-card: #0d1424;
+            --bg-card-hover: #111a30;
+            --accent: #3b82f6;
+            --accent-light: #60a5fa;
+            --accent-glow: rgba(59, 130, 246, 0.3);
+            --cyan: #06b6d4;
+            --text-primary: #e2e8f0;
+            --text-secondary: #94a3b8;
+            --text-muted: #475569;
+            --border: rgba(59, 130, 246, 0.15);
+            --border-bright: rgba(59, 130, 246, 0.35);
+            --success: #10b981;
+            --error: #ef4444;
+        }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+            background: var(--bg-deep); color: var(--text-primary);
+            height: 100vh; overflow: hidden;
+        }
+        #bg-canvas { position: fixed; inset: 0; z-index: 0; pointer-events: none; opacity: 0.5; }
+        .app { display: flex; height: 100vh; position: relative; z-index: 1; }
+
+        /* ==================== Sidebar ==================== */
+        .sidebar {
+            width: 260px; min-width: 260px; background: var(--bg-primary);
+            border-right: 1px solid var(--border); display: flex; flex-direction: column;
+        }
+        .logo { padding: 28px 24px; border-bottom: 1px solid var(--border); }
+        .logo-icon { font-size: 28px; background: linear-gradient(135deg, var(--accent), var(--cyan)); -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text; }
+        .logo h1 { font-size: 20px; font-weight: 700; background: linear-gradient(135deg, #fff, var(--accent-light)); -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text; }
+        .logo p { font-size: 12px; color: var(--text-muted); margin-top: 2px; }
+        .nav { padding: 16px 12px; flex: 1; }
+        .nav-item { display: flex; align-items: center; gap: 12px; padding: 12px 16px; border-radius: 10px; cursor: pointer; transition: all 0.25s; margin-bottom: 4px; border: 1px solid transparent; }
+        .nav-item:hover { background: var(--bg-card-hover); }
+        .nav-item.active { background: rgba(59, 130, 246, 0.12); border-color: var(--border-bright); }
+        .nav-item.active .nav-icon { color: var(--accent-light); }
+        .nav-item.active .nav-label { color: #fff; }
+        .nav-icon { font-size: 20px; width: 28px; text-align: center; }
+        .nav-label { font-size: 14px; font-weight: 500; color: var(--text-secondary); }
+        .nav-desc { font-size: 11px; color: var(--text-muted); margin-top: 2px; }
+        .sidebar-footer { padding: 16px 20px; border-top: 1px solid var(--border); }
+        .status-dot { width: 7px; height: 7px; border-radius: 50%; display: inline-block; background: var(--success); box-shadow: 0 0 8px var(--success); animation: pulse 2s ease-in-out infinite; }
+        .status-text { font-size: 12px; color: var(--text-muted); margin-left: 8px; }
+        .model-tag { display: inline-block; margin-top: 8px; padding: 3px 8px; font-size: 10px; border-radius: 4px; background: rgba(59,130,246,0.1); color: var(--accent-light); border: 1px solid var(--border); }
+
+        /* ==================== Main ==================== */
+        .main { flex: 1; display: flex; flex-direction: column; overflow: hidden; }
+        .page { display: none; flex-direction: column; height: 100%; }
+        .page.active { display: flex; }
+        .page-header { padding: 20px 32px 16px; border-bottom: 1px solid var(--border); background: rgba(10,14,26,0.6); }
+        .page-title { font-size: 18px; font-weight: 700; background: linear-gradient(135deg, #fff, var(--accent-light)); -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text; }
+        .page-subtitle { font-size: 13px; color: var(--text-muted); margin-top: 3px; }
+
+        /* ==================== Chat ==================== */
+        .chat-messages { flex: 1; overflow-y: auto; padding: 24px 32px; display: flex; flex-direction: column; gap: 16px; }
+        .welcome { display: flex; flex-direction: column; align-items: center; justify-content: center; flex: 1; text-align: center; padding: 40px; }
+        .welcome-icon { font-size: 56px; margin-bottom: 20px; animation: float 3s ease-in-out infinite; }
+        .welcome h2 { font-size: 24px; font-weight: 700; background: linear-gradient(135deg, #fff, var(--accent-light)); -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text; }
+        .welcome p { color: var(--text-secondary); margin-top: 8px; font-size: 14px; }
+        .examples { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; margin-top: 28px; max-width: 560px; }
+        .example-card { padding: 14px 18px; background: var(--bg-card); border: 1px solid var(--border); border-radius: 10px; cursor: pointer; transition: all 0.25s; font-size: 13px; color: var(--text-secondary); text-align: left; line-height: 1.5; }
+        .example-card:hover { background: var(--bg-card-hover); border-color: var(--border-bright); transform: translateY(-2px); box-shadow: 0 4px 20px var(--accent-glow); }
+
+        .msg { display: flex; gap: 12px; max-width: 850px; animation: fadeUp 0.3s ease; }
+        .msg.user { justify-content: flex-end; }
+        .msg-avatar { width: 34px; height: 34px; border-radius: 8px; display: flex; align-items: center; justify-content: center; font-size: 16px; flex-shrink: 0; }
+        .msg.assistant .msg-avatar { background: linear-gradient(135deg, var(--accent), var(--cyan)); }
+        .msg.user .msg-avatar { background: rgba(148,163,184,0.15); border: 1px solid var(--border); }
+        .msg-body { padding: 14px 18px; border-radius: 12px; font-size: 14px; line-height: 1.75; }
+        .msg.assistant .msg-body { background: var(--bg-card); border: 1px solid var(--border); }
+        .msg.user .msg-body { background: var(--accent); color: #fff; }
+
+        /* Markdown content styles */
+        .md-content h1, .md-content h2, .md-content h3 { color: var(--accent-light); margin: 18px 0 8px; }
+        .md-content h2 { font-size: 16px; border-bottom: 1px solid var(--border); padding-bottom: 6px; }
+        .md-content h3 { font-size: 15px; }
+        .md-content p { margin: 6px 0; }
+        .md-content ul, .md-content ol { padding-left: 20px; margin: 6px 0; }
+        .md-content li { margin: 3px 0; }
+        .md-content strong { color: var(--accent-light); }
+        .md-content code { background: rgba(59,130,246,0.1); padding: 1px 5px; border-radius: 4px; font-size: 13px; }
+        .md-content hr { border: none; border-top: 1px solid var(--border); margin: 14px 0; }
+        .md-content a { color: var(--cyan); text-decoration: none; border-bottom: 1px dashed rgba(6,182,212,0.4); transition: all 0.2s; }
+        .md-content a:hover { color: #22d3ee; border-bottom-style: solid; text-shadow: 0 0 8px rgba(6,182,212,0.3); }
+        .md-content a::after { content: ' ↗'; font-size: 0.75em; opacity: 0.6; }
+
+        /* ===== Table Styles ===== */
+        .md-content .table-wrap { overflow-x: auto; margin: 12px 0; border-radius: 10px; border: 1px solid var(--border); }
+        .md-content table { width: 100%; border-collapse: collapse; font-size: 13px; }
+        .md-content thead th {
+            background: linear-gradient(135deg, rgba(59,130,246,0.2), rgba(6,182,212,0.15));
+            color: var(--accent-light); font-weight: 600; text-align: left;
+            padding: 10px 14px; border-bottom: 2px solid var(--border-bright);
+            white-space: nowrap; position: sticky; top: 0;
+        }
+        .md-content tbody td {
+            padding: 9px 14px; border-bottom: 1px solid rgba(59,130,246,0.08);
+            color: var(--text-secondary); vertical-align: top;
+        }
+        .md-content tbody tr:hover { background: rgba(59,130,246,0.06); }
+        .md-content tbody tr:last-child td { border-bottom: none; }
+        .md-content tbody td:first-child { color: var(--text-primary); font-weight: 500; text-align: center; }
+        .md-content tbody td a { color: var(--cyan); font-weight: 500; border-bottom: 1px dashed rgba(6,182,212,0.4); }
+        .md-content tbody td a:hover { color: #22d3ee; border-bottom-style: solid; }
+
+        /* Typing dots */
+        .typing-dots { display: flex; gap: 5px; padding: 4px 0; }
+        .typing-dots span { width: 7px; height: 7px; border-radius: 50%; background: var(--accent-light); animation: blink 1.4s ease-in-out infinite; }
+        .typing-dots span:nth-child(2) { animation-delay: 0.2s; }
+        .typing-dots span:nth-child(3) { animation-delay: 0.4s; }
+
+        /* ===== Status Bar (Loading) ===== */
+        .status-bar {
+            display: flex; align-items: center; gap: 10px;
+            padding: 10px 16px; margin-bottom: 8px;
+            background: rgba(59, 130, 246, 0.06);
+            border: 1px solid var(--border); border-radius: 10px;
+            font-size: 13px; color: var(--text-secondary);
+            animation: fadeUp 0.3s ease;
+        }
+        .status-bar .spinner {
+            width: 16px; height: 16px; border: 2px solid var(--border);
+            border-top-color: var(--accent); border-radius: 50%;
+            animation: spin 0.8s linear infinite; flex-shrink: 0;
+        }
+        .status-bar.done { border-color: var(--success); background: rgba(16,185,129,0.06); }
+        .status-bar.done .spinner { background: var(--success); border-color: var(--success); animation: none; }
+        .status-bar.error { border-color: var(--error); background: rgba(239,68,68,0.06); }
+
+        .chat-input-area { padding: 16px 32px 24px; border-top: 1px solid var(--border); background: rgba(10,14,26,0.6); }
+        .input-wrapper { display: flex; gap: 10px; align-items: stretch; background: var(--bg-card); border: 1px solid var(--border); border-radius: 14px; padding: 6px 6px 6px 18px; transition: border-color 0.25s, box-shadow 0.25s; }
+        .input-wrapper:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-glow); }
+        .input-wrapper input { flex: 1; background: transparent; border: none; color: var(--text-primary); font-size: 14px; outline: none; }
+        .input-wrapper input::placeholder { color: var(--text-muted); }
+        .send-btn { padding: 10px 20px; border-radius: 10px; border: none; background: linear-gradient(135deg, var(--accent), #2563eb); color: #fff; font-size: 14px; font-weight: 600; cursor: pointer; transition: all 0.25s; white-space: nowrap; }
+        .send-btn:hover { box-shadow: 0 4px 16px var(--accent-glow); transform: translateY(-1px); }
+        .send-btn:disabled { opacity: 0.4; cursor: not-allowed; transform: none; box-shadow: none; }
+
+        /* ===== Document Upload Button ===== */
+        .attach-btn {
+            display: flex; align-items: center; justify-content: center;
+            width: 40px; flex-shrink: 0; background: transparent; border: none;
+            color: var(--text-muted); font-size: 20px; cursor: pointer;
+            border-radius: 8px; transition: all 0.25s;
+        }
+        .attach-btn:hover { color: var(--accent-light); background: rgba(59,130,246,0.1); }
+        .attach-btn:disabled { opacity: 0.3; cursor: not-allowed; }
+
+        /* Document file chip in input area */
+        .doc-chip {
+            display: flex; align-items: center; gap: 8px;
+            padding: 6px 12px; margin: 0 0 8px 0;
+            background: rgba(59,130,246,0.08); border: 1px solid var(--border);
+            border-radius: 8px; font-size: 13px; color: var(--text-secondary);
+            animation: fadeUp 0.25s ease;
+        }
+        .doc-chip .chip-icon { font-size: 16px; }
+        .doc-chip .chip-name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--accent-light); font-weight: 500; }
+        .doc-chip .chip-size { color: var(--text-muted); font-size: 12px; }
+        .doc-chip .chip-remove {
+            background: none; border: none; color: var(--text-muted); cursor: pointer;
+            font-size: 16px; padding: 0 2px; transition: color 0.2s;
+        }
+        .doc-chip .chip-remove:hover { color: var(--error); }
+
+        /* Document analysis meta in chat */
+        .doc-meta-badge {
+            display: inline-block; padding: 3px 10px; margin: 2px 4px;
+            border-radius: 6px; font-size: 12px;
+            background: rgba(59,130,246,0.1); border: 1px solid var(--border);
+            color: var(--text-secondary);
+        }
+
+        /* ==================== Insight / Hypothesis ==================== */
+        .page-content { flex: 1; overflow-y: auto; padding: 24px 32px; }
+        .input-row { display: flex; gap: 12px; margin-bottom: 24px; }
+        .input-row input { flex: 1; padding: 14px 18px; background: var(--bg-card); border: 1px solid var(--border); border-radius: 12px; color: var(--text-primary); font-size: 14px; outline: none; transition: border-color 0.25s, box-shadow 0.25s; }
+        .input-row input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-glow); }
+        .input-row input::placeholder { color: var(--text-muted); }
+        .action-btn { padding: 14px 28px; border-radius: 12px; border: none; background: linear-gradient(135deg, var(--accent), #2563eb); color: #fff; font-size: 14px; font-weight: 600; cursor: pointer; transition: all 0.25s; white-space: nowrap; }
+        .action-btn:hover { box-shadow: 0 4px 20px var(--accent-glow); transform: translateY(-1px); }
+        .action-btn:disabled { opacity: 0.4; cursor: not-allowed; transform: none; }
+
+        /* Agent Workflow */
+        .workflow { margin-bottom: 28px; }
+        .workflow-title { font-size: 13px; color: var(--text-muted); margin-bottom: 14px; text-transform: uppercase; letter-spacing: 1.5px; font-weight: 600; }
+        .agent-flow { display: flex; align-items: center; gap: 0; flex-wrap: wrap; }
+        .agent-node { display: flex; align-items: center; gap: 10px; padding: 10px 16px; background: var(--bg-card); border: 1px solid var(--border); border-radius: 10px; transition: all 0.4s ease; }
+        .agent-node.active { border-color: var(--accent); background: rgba(59,130,246,0.08); box-shadow: 0 0 20px var(--accent-glow); }
+        .agent-node.done { border-color: var(--success); background: rgba(16,185,129,0.08); }
+        .agent-node .node-icon { font-size: 18px; }
+        .agent-node .node-name { font-size: 13px; font-weight: 500; white-space: nowrap; }
+        .node-status { font-size: 11px; color: var(--text-muted); margin-left: 4px; }
+        .agent-node.active .node-status { color: var(--accent-light); }
+        .agent-node.done .node-status { color: var(--success); }
+        .flow-arrow { font-size: 18px; color: var(--text-muted); padding: 0 8px; flex-shrink: 0; }
+        .flow-arrow.active { color: var(--accent); }
+
+        /* Status Timeline */
+        .status-timeline { margin-bottom: 20px; display: flex; flex-direction: column; gap: 6px; }
+
+        /* Result Box */
+        .result-box { background: var(--bg-card); border: 1px solid var(--border); border-radius: 14px; padding: 24px; font-size: 14px; line-height: 1.8; min-height: 180px; }
+        .result-placeholder { display: flex; flex-direction: column; align-items: center; justify-content: center; height: 220px; color: var(--text-muted); }
+        .result-placeholder .ph-icon { font-size: 42px; margin-bottom: 14px; opacity: 0.5; }
+
+        /* Hypothesis Cards */
+        .hyp-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 16px; margin-top: 20px; }
+        .hyp-card { background: var(--bg-card); border: 1px solid var(--border); border-radius: 14px; padding: 22px; transition: all 0.3s ease; }
+        .hyp-card:hover { border-color: var(--border-bright); transform: translateY(-3px); box-shadow: 0 8px 30px var(--accent-glow); }
+        .hyp-badge { display: inline-block; padding: 3px 10px; border-radius: 20px; font-size: 11px; font-weight: 600; margin-bottom: 12px; background: linear-gradient(135deg, var(--accent), var(--cyan)); color: #fff; }
+        .hyp-card h4 { font-size: 15px; font-weight: 600; margin-bottom: 10px; color: #fff; }
+        .hyp-card p { font-size: 13px; color: var(--text-secondary); line-height: 1.65; }
+        .hyp-experiments { margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--border); }
+        .hyp-experiments h5 { font-size: 12px; color: var(--cyan); margin-bottom: 8px; text-transform: uppercase; letter-spacing: 1px; }
+        .exp-tag { display: inline-block; padding: 4px 10px; margin: 3px 4px 3px 0; background: rgba(6,182,212,0.1); border: 1px solid rgba(6,182,212,0.25); border-radius: 6px; font-size: 12px; color: var(--cyan); }
+
+        /* Scrollbar */
+        ::-webkit-scrollbar { width: 5px; }
+        ::-webkit-scrollbar-track { background: transparent; }
+        ::-webkit-scrollbar-thumb { background: rgba(59,130,246,0.25); border-radius: 3px; }
+
+        /* Animations */
+        @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.4; } }
+        @keyframes blink { 0%, 80%, 100% { opacity: 0.3; } 40% { opacity: 1; } }
+        @keyframes float { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-8px); } }
+        @keyframes fadeUp { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: translateY(0); } }
+        @keyframes spin { to { transform: rotate(360deg); } }
+    </style>
+</head>
+<body>
+
+<canvas id="bg-canvas"></canvas>
+
+<div class="app">
+    <aside class="sidebar">
+        <div class="logo">
+            <div class="logo-icon">&#129516;</div>
+            <h1>BioCopilot</h1>
+            <p>Research Assistant</p>
+        </div>
+        <nav class="nav">
+            <div class="nav-item active" data-page="chat" onclick="switchPage('chat')">
+                <span class="nav-icon">&#128172;</span>
+                <div><div class="nav-label">Research Chat</div><div class="nav-desc">科研问答</div></div>
+            </div>
+            <div class="nav-item" data-page="insight" onclick="switchPage('insight')">
+                <span class="nav-icon">&#128202;</span>
+                <div><div class="nav-label">Research Insight</div><div class="nav-desc">文献洞察</div></div>
+            </div>
+            <div class="nav-item" data-page="hypothesis" onclick="switchPage('hypothesis')">
+                <span class="nav-icon">&#128161;</span>
+                <div><div class="nav-label">Hypothesis Center</div><div class="nav-desc">假设生成</div></div>
+            </div>
+            <div class="nav-item" data-page="protocol" onclick="switchPage('protocol')">
+                <span class="nav-icon">&#128196;</span>
+                <div><div class="nav-label">Experiment Protocol</div><div class="nav-desc">实验方案</div></div>
+            </div>
+        </nav>
+        <div class="sidebar-footer">
+            <div><span class="status-dot"></span><span class="status-text">Agent Connected</span></div>
+            <span class="model-tag">LangChain Multi-Agent &middot; Qwen-Flash</span>
+        </div>
+    </aside>
+
+    <main class="main">
+        <!-- Page 1: Chat -->
+        <section id="page-chat" class="page active">
+            <div class="page-header">
+                <div class="page-title">Research Chat</div>
+                <div class="page-subtitle">基于 RAG 的科研智能问答</div>
+            </div>
+            <div class="chat-messages" id="chatMessages">
+                <div class="welcome" id="chatWelcome">
+                    <div class="welcome-icon">&#129516;</div>
+                    <h2>Hi&#65292;&#25105;&#26159; BioCopilot</h2>
+                    <p>&#20320;&#30340; AI &#31185;&#30740;&#21161;&#25163;&#65292;&#38543;&#26102;&#20026;&#20320;&#35299;&#31572;&#29983;&#29289;&#23398;&#38382;&#39064;</p>
+                    <div class="examples">
+                        <div class="example-card" onclick="sendChat('KRAS&#31361;&#21464;&#22312;&#32954;&#30284;&#20013;&#30340;&#20316;&#29992;&#26426;&#21046;&#26159;&#20160;&#20040;&#65311;')"><b>&#129516;</b> KRAS&#31361;&#21464;&#22312;&#32954;&#30284;&#20013;&#30340;&#20316;&#29992;&#26426;&#21046;</div>
+                        <div class="example-card" onclick="sendChat('EGFR-TKI&#32784;&#33647;&#30340;&#20027;&#35201;&#26426;&#21046;&#26377;&#21738;&#20123;&#65311;')"><b>&#128138;</b> EGFR-TKI&#32784;&#33647;&#30340;&#20027;&#35201;&#26426;&#21046;</div>
+                        <div class="example-card" onclick="sendChat('PI3K-AKT-mTOR&#36890;&#36335;&#19982;&#32959;&#30242;&#20813;&#30123;&#36867;&#36920;&#30340;&#20851;&#31995;')"><b>&#128300;</b> PI3K-AKT&#36890;&#36335;&#19982;&#20813;&#30123;&#36867;&#36920;</div>
+                        <div class="example-card" onclick="sendChat('&#30446;&#21069;&#38024;&#23545;KRAS G12C&#31361;&#21464;&#30340;&#38774;&#21521;&#33647;&#29289;&#26377;&#21738;&#20123;&#36827;&#23637;&#65311;')"><b>&#128161;</b> KRAS G12C&#38774;&#21521;&#33647;&#29289;&#36827;&#23637;</div>
+                    </div>
+                </div>
+            </div>
+            <div class="chat-input-area">
+                <div id="docChipArea"></div>
+                <div class="input-wrapper">
+                    <input type="file" id="docFileInput" accept=".pdf,.docx,.txt,.md" style="display:none;" onchange="onDocFileSelected(this)">
+                    <button class="attach-btn" id="attachBtn" onclick="document.getElementById('docFileInput').click()" title="上传文献文档 (PDF/DOCX/TXT/MD)">&#128206;</button>
+                    <input id="chatInput" type="text" placeholder="Ask anything about your research..." onkeydown="if(event.key==='Enter')sendChat()">
+                    <button class="send-btn" id="chatSendBtn" onclick="sendChat()">&#21457;&#36865;</button>
+                </div>
+                <div style="font-size:11px;color:var(--text-muted);margin-top:6px;padding-left:4px;">&#128206; 支持上传 PDF/Word/TXT 文献，AI 自动进行六维度结构化分析</div>
+            </div>
+        </section>
+
+        <!-- Page 2: Insight -->
+        <section id="page-insight" class="page">
+            <div class="page-header">
+                <div class="page-title">Research Insight</div>
+                <div class="page-subtitle">Literature Agent + Knowledge Agent &middot; PubMed / CNKI &#33258;&#21160;&#25991;&#29486;&#35843;&#30740;&#19982;&#30693;&#35782;&#22270;&#35889;&#26500;&#24314;</div>
+            </div>
+            <div class="page-content">
+                <div class="input-row">
+                    <input id="insightInput" type="text" placeholder="&#36755;&#20837;&#30740;&#31350;&#20027;&#39064;&#65292;&#22914;&#65306;EGFR&#32784;&#33647;&#26426;&#21046;&#12289;KRAS&#31361;&#21464;&#12289;&#32959;&#30242;&#20813;&#30123;&#27835;&#30103;..." onkeydown="if(event.key==='Enter')runInsight()">
+                    <button class="action-btn" id="insightBtn" onclick="runInsight()">&#128269; &#24320;&#22987;&#35843;&#30740;</button>
+                </div>
+                <div class="workflow" id="insightWorkflow" style="display:none;">
+                    <div class="workflow-title">Agent Workflow</div>
+                    <div class="agent-flow">
+                        <div class="agent-node" id="wf-plan"><span class="node-icon">&#127919;</span><span class="node-name">Planner</span><span class="node-status">&#31561;&#24453;</span></div>
+                        <span class="flow-arrow" id="arrow-1">&#8594;</span>
+                        <div class="agent-node" id="wf-lit"><span class="node-icon">&#128218;</span><span class="node-name">Literature Agent</span><span class="node-status">&#31561;&#24453;</span></div>
+                        <span class="flow-arrow" id="arrow-2">&#8594;</span>
+                        <div class="agent-node" id="wf-know"><span class="node-icon">&#129504;</span><span class="node-name">Knowledge Agent</span><span class="node-status">&#31561;&#24453;</span></div>
+                        <span class="flow-arrow" id="arrow-3">&#8594;</span>
+                        <div class="agent-node" id="wf-report"><span class="node-icon">&#128203;</span><span class="node-name">Report</span><span class="node-status">&#31561;&#24453;</span></div>
+                    </div>
+                </div>
+                <div class="status-timeline" id="insightStatus"></div>
+                <!-- 知识图谱可视化 -->
+                <div id="insightGraphWrap" style="display:none;">
+                    <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;">
+                        <span style="font-size:13px;color:var(--text-muted);text-transform:uppercase;letter-spacing:1.5px;font-weight:600;">Knowledge Graph</span>
+                        <div style="display:flex;align-items:center;gap:14px;">
+                            <div style="display:flex;align-items:center;gap:6px;font-size:12px;color:var(--text-muted);">
+                                <span>−</span>
+                                <input type="range" id="graphZoom" min="30" max="250" value="100" style="width:100px;accent-color:var(--accent);cursor:pointer;">
+                                <span>+</span>
+                                <span id="graphZoomLabel" style="min-width:36px;text-align:center;">100%</span>
+                            </div>
+                            <button onclick="kg&&kg.resetView()" style="padding:3px 10px;border-radius:6px;border:1px solid var(--border);background:var(--bg-card);color:var(--text-muted);font-size:11px;cursor:pointer;">重置</button>
+                            <div id="graphLegend" style="display:flex;gap:12px;font-size:11px;color:var(--text-muted);">
+                                <span><span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:#3b82f6;margin-right:4px;"></span>Gene</span>
+                                <span><span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:#ef4444;margin-right:4px;"></span>Disease</span>
+                                <span><span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:#10b981;margin-right:4px;"></span>Drug</span>
+                                <span><span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:#f59e0b;margin-right:4px;"></span>Pathway</span>
+                                <span><span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:#8b5cf6;margin-right:4px;"></span>Other</span>
+                            </div>
+                        </div>
+                    </div>
+                    <div id="graphContainer" style="height:420px;border-radius:14px;overflow:hidden;border:1px solid var(--border);position:relative;background:linear-gradient(135deg,#060a14,#0a1628);"><div style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:var(--text-muted);font-size:13px;" id="graphPlaceholder">等待 Knowledge Agent 输出...</div></div>
+                </div>
+                <div class="result-box md-content" id="insightResult">
+                    <div class="result-placeholder">
+                        <div class="ph-icon">&#128218;</div>
+                        <p>&#36755;&#20837;&#30740;&#31350;&#20027;&#39064;&#65292;Literature Agent &#23558;&#20174; PubMed &#21644;&#20013;&#22269;&#30693;&#32593;&#26816;&#32034;&#30495;&#23454;&#25991;&#29486;</p>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- Page 3: Hypothesis -->
+        <section id="page-hypothesis" class="page">
+            <div class="page-header">
+                <div class="page-title">Hypothesis Center</div>
+                <div class="page-subtitle">Hypothesis Agent &middot; &#22522;&#20110;&#30495;&#23454;&#25991;&#29486;&#19982;&#30693;&#35782;&#22270;&#35889;&#30340;&#31185;&#30740;&#20551;&#35774;&#29983;&#25104;</div>
+            </div>
+            <div class="page-content">
+                <div class="input-row">
+                    <input id="hypInput" type="text" placeholder="&#36755;&#20837;&#20320;&#30340;&#30740;&#31350;&#26041;&#21521;&#65292;&#22914;&#65306;KRAS&#31361;&#21464;&#32954;&#30284;&#32784;&#33647;&#26426;&#21046;..." onkeydown="if(event.key==='Enter')runHypothesis()">
+                    <button class="action-btn" id="hypBtn" onclick="runHypothesis()">&#128161; &#29983;&#25104;&#20551;&#35774;</button>
+                </div>
+                <div class="workflow" id="hypWorkflow" style="display:none;">
+                    <div class="workflow-title">Agent Workflow</div>
+                    <div class="agent-flow">
+                        <div class="agent-node" id="hw-lit"><span class="node-icon">&#128218;</span><span class="node-name">Literature Agent</span><span class="node-status">&#31561;&#24453;</span></div>
+                        <span class="flow-arrow" id="harrow-1">&#8594;</span>
+                        <div class="agent-node" id="hw-know"><span class="node-icon">&#129504;</span><span class="node-name">Knowledge Agent</span><span class="node-status">&#31561;&#24453;</span></div>
+                        <span class="flow-arrow" id="harrow-2">&#8594;</span>
+                        <div class="agent-node" id="hw-hyp"><span class="node-icon">&#128161;</span><span class="node-name">Hypothesis Agent</span><span class="node-status">&#31561;&#24453;</span></div>
+                        <span class="flow-arrow" id="harrow-3">&#8594;</span>
+                        <div class="agent-node" id="hw-ideas"><span class="node-icon">&#127919;</span><span class="node-name">Ideas</span><span class="node-status">&#31561;&#24453;</span></div>
+                    </div>
+                </div>
+                <div class="status-timeline" id="hypStatus"></div>
+                <div class="result-box md-content" id="hypResult">
+                    <div class="result-placeholder">
+                        <div class="ph-icon">&#128161;</div>
+                        <p>&#36755;&#20837;&#30740;&#31350;&#26041;&#21521;&#65292;Hypothesis Agent &#23558;&#22522;&#20110;&#30495;&#23454;&#25991;&#29486;&#29983;&#25104;&#21019;&#26032;&#20551;&#35774;</p>
+                    </div>
+                </div>
+                <div id="hypCards" class="hyp-cards"></div>
+            </div>
+        </section>
+
+        <!-- Page 4: Protocol -->
+        <section id="page-protocol" class="page">
+            <div class="page-header">
+                <div class="page-title">Experiment Protocol</div>
+                <div class="page-subtitle">Literature + Knowledge + Hypothesis &rarr; 完整实验方案 &middot; 支持 PDF 导出</div>
+            </div>
+            <div class="page-content">
+                <div class="input-row">
+                    <input id="protocolInput" type="text" placeholder="输入研究课题，系统将综合三大 Agent 自动生成完整实验方案..."
+                           onkeydown="if(event.key==='Enter')runProtocol()">
+                    <button class="action-btn" id="protocolBtn" onclick="runProtocol()" style="background:linear-gradient(135deg,#1e40af,#7c3aed);">
+                        &#128196; 生成方案
+                    </button>
+                </div>
+
+                <!-- Workflow -->
+                <div class="workflow" id="protocolWorkflow" style="display:none;">
+                    <div class="workflow-title">Multi-Agent Pipeline</div>
+                    <div class="agent-flow">
+                        <div class="agent-node" id="pw-lit"><span class="node-icon">&#128218;</span><span class="node-name">Literature</span><span class="node-status">等待</span></div>
+                        <span class="flow-arrow" id="parr-1">&#8594;</span>
+                        <div class="agent-node" id="pw-know"><span class="node-icon">&#129504;</span><span class="node-name">Knowledge</span><span class="node-status">等待</span></div>
+                        <span class="flow-arrow" id="parr-2">&#8594;</span>
+                        <div class="agent-node" id="pw-hyp"><span class="node-icon">&#128161;</span><span class="node-name">Hypothesis</span><span class="node-status">等待</span></div>
+                        <span class="flow-arrow" id="parr-3">&#8594;</span>
+                        <div class="agent-node" id="pw-proto"><span class="node-icon">&#128196;</span><span class="node-name">Protocol</span><span class="node-status">等待</span></div>
+                    </div>
+                </div>
+
+                <div class="status-timeline" id="protocolStatus"></div>
+
+                <!-- Export button (hidden until complete) -->
+                <div id="protocolExportBar" style="display:none;margin-bottom:16px;display:flex;gap:10px;justify-content:flex-end;">
+                    <button onclick="exportProtocolPDF()" style="padding:10px 24px;border-radius:10px;border:1px solid var(--border-bright);background:linear-gradient(135deg,#1e40af,#7c3aed);color:#fff;font-size:14px;font-weight:600;cursor:pointer;display:flex;align-items:center;gap:6px;">
+                        &#128196; 导出 PDF
+                    </button>
+                </div>
+
+                <div class="result-box md-content" id="protocolResult">
+                    <div class="result-placeholder">
+                        <div class="ph-icon">&#128196;</div>
+                        <p>输入研究课题，系统将自动串联 Literature &rarr; Knowledge &rarr; Hypothesis &rarr; Protocol，生成完整实验方案</p>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+    </main>
+</div>
+
+<script>
+// ==================== Navigation ====================
+function switchPage(page) {
+    document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+    document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
+    document.getElementById('page-' + page).classList.add('active');
+    document.querySelector(`.nav-item[data-page="${page}"]`).classList.add('active');
+}
+
+function esc(s) { return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+function sleep(ms) { return new Promise(r => setTimeout(r, ms)); }
+
+// ================================================================
+//  Markdown Parser — 完全重写，逐行解析，表格精准识别
+// ================================================================
+
+/**
+ * 入口：将 markdown 文本转为 HTML
+ * 策略：逐行扫描 → 识别表格块/标题/列表/hr → 行内格式化
+ */
+function parseMarkdown(text) {
+    if (!text) return '';
+
+    // 统一换行符，去掉尾部多余空行
+    const lines = text.replace(/\r\n/g, '\n').split('\n');
+    let html = '';
+    let i = 0;
+
+    while (i < lines.length) {
+        const line = lines[i];
+        const trimmed = line.trim();
+
+        // ① 空行 → 跳过
+        if (!trimmed) { i++; continue; }
+
+        // ② 水平线
+        if (/^-{3,}$/.test(trimmed) || /^_{3,}$/.test(trimmed)) {
+            html += '<hr>'; i++; continue;
+        }
+
+        // ③ 标题
+        const hMatch = trimmed.match(/^(#{1,3})\s+(.+)$/);
+        if (hMatch) {
+            const lvl = hMatch[1].length;
+            html += `<h${lvl}>${inlineFmt(esc(hMatch[2]))}</h${lvl}>`;
+            i++; continue;
+        }
+
+        // ④ 表格：需要 header行 + separator行
+        if (isTableStart(lines, i)) {
+            const result = consumeTable(lines, i);
+            html += result.html;
+            i = result.next;
+            continue;
+        }
+
+        // ⑤ 有序列表
+        if (/^\d+[.)]\s+/.test(trimmed)) {
+            let items = '';
+            while (i < lines.length && /^\d+[.)]\s+/.test(lines[i].trim())) {
+                items += `<li>${inlineFmt(esc(lines[i].trim().replace(/^\d+[.)]\s+/, '')))}</li>`;
+                i++;
+            }
+            html += `<ol>${items}</ol>`;
+            continue;
+        }
+
+        // ⑥ 无序列表
+        if (/^[-*+]\s+/.test(trimmed)) {
+            let items = '';
+            while (i < lines.length && /^[-*+]\s+/.test(lines[i].trim())) {
+                items += `<li>${inlineFmt(esc(lines[i].trim().replace(/^[-*+]\s+/, '')))}</li>`;
+                i++;
+            }
+            html += `<ul>${items}</ul>`;
+            continue;
+        }
+
+        // ⑦ 普通段落：合并连续非空行
+        let para = '';
+        while (i < lines.length && lines[i].trim() &&
+               !isTableStart(lines, i) &&
+               !/^#{1,3}\s/.test(lines[i].trim()) &&
+               !/^[-*+]\s+/.test(lines[i].trim()) &&
+               !/^\d+[.)]\s+/.test(lines[i].trim()) &&
+               !/^-{3,}$/.test(lines[i].trim()) &&
+               !/^_{3,}$/.test(lines[i].trim())) {
+            para += (para ? '<br>' : '') + inlineFmt(esc(lines[i]));
+            i++;
+        }
+        if (para) html += `<p>${para}</p>`;
+    }
+
+    return html;
+}
+
+// -------------------- 表格检测 --------------------
+
+/** 判断 lines[i] 是否是一个表格的起始行
+ *  条件：当前行有 | 且下一行是分隔行 (---|:---:) */
+function isTableStart(lines, i) {
+    const line = lines[i] ? lines[i].trim() : '';
+    const next = (i + 1 < lines.length) ? lines[i + 1].trim() : '';
+    if (!line.includes('|')) return false;
+    return isSepRow(next);
+}
+
+/** 判断一行是否为表格分隔行，如 |---|:---:|---:| */
+function isSepRow(line) {
+    if (!line || !line.includes('-')) return false;
+    // 移除所有 |、:、-、空格后应为空
+    return /^\|?[\s:]*-{1,}[\s:]*(\|[\s:]*-{1,}[\s:]*)+\|?\s*$/.test(line);
+}
+
+// -------------------- 表格解析 --------------------
+
+function consumeTable(lines, start) {
+    let i = start;
+    const headerLine = lines[i].trim(); i++;
+    const sepLine    = lines[i].trim(); i++;
+
+    // 收集所有数据行（含 | 的非空行）
+    const dataLines = [];
+    while (i < lines.length) {
+        const t = lines[i].trim();
+        if (!t) break;              // 空行 → 表格结束
+        if (!t.includes('|')) break; // 无 | → 表格结束
+        dataLines.push(t);
+        i++;
+    }
+
+    // 解析列对齐
+    const aligns = splitCells(sepLine).map(c => {
+        const s = c.trim();
+        const l = s.startsWith(':'), r = s.endsWith(':');
+        if (l && r) return 'center';
+        if (r) return 'right';
+        return 'left';
+    });
+
+    // 列数
+    const colCount = Math.max(splitCells(headerLine).length, aligns.length);
+
+    // 构建 HTML
+    let h = '<div class="table-wrap"><table>';
+
+    // <thead>
+    h += '<thead><tr>';
+    splitCells(headerLine).forEach((c, j) => {
+        const a = aligns[j] || 'left';
+        h += `<th style="text-align:${a}">${inlineFmt(esc(c))}</th>`;
+    });
+    h += '</tr></thead>';
+
+    // <tbody>
+    if (dataLines.length > 0) {
+        h += '<tbody>';
+        dataLines.forEach(dl => {
+            // 跳过分隔行（有时数据区内混入分隔行）
+            if (isSepRow(dl)) return;
+            const cells = splitCells(dl);
+            h += '<tr>';
+            for (let j = 0; j < colCount; j++) {
+                const val = cells[j] || '';
+                const a = aligns[j] || 'left';
+                h += `<td style="text-align:${a}">${inlineFmt(esc(val))}</td>`;
+            }
+            h += '</tr>';
+        });
+        h += '</tbody>';
+    }
+
+    h += '</table></div>';
+    return { html: h, next: i };
+}
+
+/** 精准拆分表格单元格
+ *  正确处理：前后无 |、转义 \|、空单元格 */
+function splitCells(line) {
+    let s = line.trim();
+    // 去掉首尾的 |
+    if (s.startsWith('|')) s = s.slice(1);
+    if (s.endsWith('|'))   s = s.slice(0, -1);
+
+    const cells = [];
+    let cur = '';
+    let k = 0;
+    while (k < s.length) {
+        if (s[k] === '\\' && k + 1 < s.length && s[k + 1] === '|') {
+            cur += '|'; k += 2;            // 转义管道符
+        } else if (s[k] === '|') {
+            cells.push(cur.trim()); cur = ''; k++;
+        } else {
+            cur += s[k]; k++;
+        }
+    }
+    cells.push(cur.trim());
+    return cells;
+}
+
+// -------------------- 行内格式 --------------------
+
+/** 处理行内 markdown 格式（bold / italic / code / link）
+ *  输入已 esc 过的文本 */
+function inlineFmt(s) {
+    // code（先处理，避免内部被其他规则影响）
+    s = s.replace(/`([^`]+)`/g, '<code>$1</code>');
+    // bold
+    s = s.replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>');
+    // italic（不匹配 ** 剩余的单 *）
+    s = s.replace(/(?<!\*)\*(?!\*)(.+?)(?<!\*)\*(?!\*)/g, '<em>$1</em>');
+    // link: [text](url)
+    s = s.replace(/\[([^\]]+)\]\(([^)]+)\)/g, '<a href="$2" target="_blank">$1</a>');
+    return s;
+}
+
+// ================================================================
+//  Knowledge Graph — 力导向图可视化
+// ================================================================
+class KnowledgeGraph {
+    constructor(containerId) {
+        this.container = document.getElementById(containerId);
+        if (!this.container) { console.error('[KG] container not found:', containerId); return; }
+        this.canvas = document.createElement('canvas');
+        this.canvas.style.cssText = 'width:100%;height:100%;display:block;cursor:grab;';
+        this.container.appendChild(this.canvas);
+        this.ctx = this.canvas.getContext('2d');
+        this.nodes = [];
+        this.edges = [];
+        this.nodeMap = {};
+        this.draggedNode = null;
+        this.highlightedNode = null;
+        this.mouseX = 0; this.mouseY = 0;
+        this.hoveredNode = null;
+        this.isDragging = false;
+        this.isPanning = false;
+        this.panStart = {x:0,y:0};
+        this.width = 0; this.height = 0;
+        this.running = false;
+        this.alpha = 1;
+        this.scale = 1;
+        this.offsetX = 0;
+        this.offsetY = 0;
+        console.log('[KG] initialized, container:', this.container.offsetWidth, 'x', this.container.offsetHeight);
+        // Hide placeholder
+        const ph = document.getElementById('graphPlaceholder');
+        if (ph) ph.style.display = 'none';
+        this.colors = {
+            gene:'#3b82f6', protein:'#60a5fa', disease:'#ef4444',
+            drug:'#10b981', pathway:'#f59e0b', mechanism:'#8b5cf6',
+            other:'#94a3b8'
+        };
+        this._resize();
+        this._initEvents();
+        window.addEventListener('resize', () => this._resize());
+    }
+
+    _resize() {
+        const r = this.container.getBoundingClientRect();
+        const dpr = window.devicePixelRatio || 1;
+        this.canvas.width = r.width * dpr;
+        this.canvas.height = r.height * dpr;
+        this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        this.width = r.width;
+        this.height = r.height;
+    }
+
+    /* ---- 从 LLM 文本解析图谱 ---- */
+    parse(text) {
+        const oldLen = this.nodes.length;
+        let m;
+        console.log('[KG] parse called, text length:', text.length, 'current nodes:', oldLen);
+
+        const kwType = {
+            gene:'gene', protein:'protein', 'gene/protein':'protein',
+            基因:'gene', 蛋白:'protein', 蛋白质:'protein',
+            disease:'disease', 疾病:'disease',
+            drug:'drug', 药物:'drug', 抑制剂:'drug',
+            pathway:'pathway', 通路:'pathway', 信号通路:'pathway',
+            mechanism:'mechanism', 机制:'mechanism',
+            治疗:'drug', therapy:'drug', resistance:'mechanism', 耐药:'mechanism'
+        };
+
+        // ① 从 Markdown 表格提取实体：| **Type** | entity1、entity2 |
+        const tblRe = /\|\s*\*{0,2}([^*|]{2,20})\*{0,2}\s*\|\s*([^|]+)\s*\|/g;
+        while ((m = tblRe.exec(text)) !== null) {
+            const typeStr = m[1].trim();
+            const entStr = m[2].trim();
+            // 跳过表头和分隔行
+            if (/^[-:]+$/.test(typeStr) || /^[-:]+$/.test(entStr)) continue;
+            if (/^#|实体|类型|名称/i.test(typeStr)) continue;
+            let type = 'other';
+            const tl = typeStr.toLowerCase();
+            for (const [k,v] of Object.entries(kwType)) {
+                if (tl.includes(k.toLowerCase())) { type = v; break; }
+            }
+            entStr.split(/[、,，;；\/]/).forEach(e => {
+                e = e.replace(/\*+/g,'').replace(/\(.*?\)/g,'').trim();
+                if (e.length > 1 && e.length < 35) this.addNode(e, type);
+            });
+        }
+
+        // ② 箭头链：逐行处理，避免跨链误连
+        text.split('\n').forEach(line => {
+            if (!line.includes('→') && !line.includes('->') && !line.includes('—>')) return;
+            // 跳过表格行
+            if (line.trim().startsWith('|')) return;
+            // 规范化箭头
+            const norm = line.replace(/(->|—>|➜)/g, '→');
+            // 按 → 拆分链
+            const parts = norm.split('→').map(s => s.replace(/[*`#]/g,'').trim()).filter(s => s.length > 1);
+            for (let i = 0; i < parts.length - 1; i++) {
+                // 进一步按 、,， 拆分每个环节
+                const srcs = parts[i].split(/[、,，]/).map(s => s.trim()).filter(s => s.length > 1 && s.length < 30);
+                const tgts = parts[i+1].split(/[、,，]/).map(s => s.trim()).filter(s => s.length > 1 && s.length < 30);
+                srcs.forEach(s => {
+                    tgts.forEach(t => {
+                        if (s !== t) {
+                            this.addNode(s); this.addNode(t); this.addEdge(s, t);
+                        }
+                    });
+                });
+            }
+        });
+
+        // ③ 标题分类列表：**基因/蛋白**：KRAS, EGFR ...
+        const secRe = /\*{0,2}(?:基因|蛋白|疾病|药物|通路|机制|Gene|Protein|Disease|Drug|Pathway|Mechanism)[/／]?(?:蛋白|基因)?\*{0,2}\s*[：:]\s*([^\n]+)/gi;
+        while ((m = secRe.exec(text)) !== null) {
+            const hdr = m[0];
+            const body = m[1];
+            let type = 'other';
+            for (const [k,v] of Object.entries(kwType)) {
+                if (hdr.toLowerCase().includes(k.toLowerCase())) { type = v; break; }
+            }
+            body.split(/[、,，;；]/).forEach(e => {
+                e = e.replace(/\*+/g,'').replace(/\(.*?\)/g,'').trim();
+                if (e.length > 1 && e.length < 35) this.addNode(e, type);
+            });
+        }
+
+        // ④ **bold** 实体（补充漏网之鱼）
+        const boldRe = /\*\*([^*]{2,25})\*\*/g;
+        while ((m = boldRe.exec(text)) !== null) {
+            const n = m[1].replace(/[（(].*$/,'').replace(/\s+/g,' ').trim();
+            if (n.length > 1 && n.length < 30 && !this.nodeMap[n]) this.addNode(n);
+        }
+
+        // 去重边
+        const seen = new Set();
+        this.edges = this.edges.filter(e => {
+            const key = e.source.name + '→' + e.target.name;
+            if (seen.has(key)) return false;
+            seen.add(key); return true;
+        });
+
+        console.log('[KG] parsed:', this.nodes.length, 'nodes,', this.edges.length, 'edges');
+
+        if (this.nodes.length !== oldLen && !this.running) this.start();
+        else if (this.nodes.length !== oldLen) this.alpha = Math.max(this.alpha, 0.3);
+    }
+
+    addNode(name, type) {
+        name = name.trim();
+        if (this.nodeMap[name]) return this.nodeMap[name];
+        const a = Math.random() * Math.PI * 2, r = 40 + Math.random() * 60;
+        const node = {
+            id: 'n' + this.nodes.length, name, label: name.length > 16 ? name.slice(0,15)+'…' : name,
+            type: type || 'other',
+            x: this.width/2 + Math.cos(a)*r, y: this.height/2 + Math.sin(a)*r,
+            vx:0, vy:0, radius:8, degree:0
+        };
+        this.nodes.push(node);
+        this.nodeMap[name] = node;
+        return node;
+    }
+
+    addEdge(srcName, tgtName, label) {
+        const s = this._fuzzy(srcName), t = this._fuzzy(tgtName);
+        if (s && t && s !== t) {
+            if (!this.edges.find(e => e.source===s && e.target===t)) {
+                this.edges.push({source:s, target:t, label:label||''});
+                s.degree++; t.degree++;
+            }
+        }
+    }
+
+    _fuzzy(name) {
+        if (this.nodeMap[name]) return this.nodeMap[name];
+        name = name.trim();
+        for (const k of Object.keys(this.nodeMap)) {
+            if (k.includes(name) || name.includes(k)) return this.nodeMap[k];
+        }
+        return null;
+    }
+
+    /* ---- 力导向模拟 ---- */
+    start() {
+        this._resize(); // 确保尺寸正确
+        this.alpha = 1;
+        this.running = true;
+        console.log('[KG] start, canvas:', this.width, 'x', this.height, 'nodes:', this.nodes.length);
+        this._loop();
+    }
+
+    _loop() {
+        if (!this.running) return;
+        if (this.alpha > 0.005) { this._sim(); this.alpha *= 0.993; }
+        this._render();
+        requestAnimationFrame(() => this._loop());
+    }
+
+    _sim() {
+        const ns = this.nodes, a = this.alpha;
+        const cx = this.width/2, cy = this.height/2;
+        // 斥力
+        for (let i = 0; i < ns.length; i++) {
+            for (let j = i+1; j < ns.length; j++) {
+                let dx = ns[j].x-ns[i].x, dy = ns[j].y-ns[i].y;
+                let d = Math.sqrt(dx*dx+dy*dy) || 1;
+                if (d < 1) d = 1;
+                const f = -600 * a / (d*d);
+                const fx = dx/d*f, fy = dy/d*f;
+                ns[i].vx += fx; ns[i].vy += fy;
+                ns[j].vx -= fx; ns[j].vy -= fy;
+            }
+        }
+        // 引力 (边)
+        this.edges.forEach(e => {
+            let dx = e.target.x-e.source.x, dy = e.target.y-e.source.y;
+            let d = Math.sqrt(dx*dx+dy*dy) || 1;
+            const f = (d - 130) * 0.012 * a;
+            const fx = dx/d*f, fy = dy/d*f;
+            e.source.vx += fx; e.source.vy += fy;
+            e.target.vx -= fx; e.target.vy -= fy;
+        });
+        // 中心引力
+        ns.forEach(n => {
+            n.vx += (cx - n.x) * 0.015 * a;
+            n.vy += (cy - n.y) * 0.015 * a;
+        });
+        // 更新位置
+        ns.forEach(n => {
+            if (n === this.draggedNode) return;
+            n.vx *= 0.55; n.vy *= 0.55;
+            n.x += n.vx; n.y += n.vy;
+            const pad = 40;
+            n.x = Math.max(pad, Math.min(this.width-pad, n.x));
+            n.y = Math.max(pad, Math.min(this.height-pad, n.y));
+        });
+    }
+
+    /* ---- 渲染 ---- */
+    _render() {
+        const ctx = this.ctx, w = this.width, h = this.height;
+        ctx.clearRect(0, 0, w, h);
+        // 背景
+        ctx.fillStyle = '#060a14';
+        ctx.fillRect(0, 0, w, h);
+        // 背景渐变
+        const grad = ctx.createRadialGradient(w/2,h/2,0, w/2,h/2, Math.max(w,h)/1.5);
+        grad.addColorStop(0, 'rgba(59,130,246,0.06)');
+        grad.addColorStop(1, 'rgba(6,10,20,0)');
+        ctx.fillStyle = grad; ctx.fillRect(0,0,w,h);
+
+        // 应用缩放和平移
+        ctx.save();
+        ctx.translate(this.offsetX + w/2, this.offsetY + h/2);
+        ctx.scale(this.scale, this.scale);
+        ctx.translate(-w/2, -h/2);
+
+        const hSet = this._highlightSet();
+
+        // 边
+        this.edges.forEach(e => {
+            const dx = e.target.x-e.source.x, dy = e.target.y-e.source.y;
+            const d = Math.sqrt(dx*dx+dy*dy) || 1;
+            const sr = 8 + Math.min(e.source.degree*1.5, 10);
+            const tr = 8 + Math.min(e.target.degree*1.5, 10);
+            const sx = e.source.x + dx/d*sr, sy = e.source.y + dy/d*sr;
+            const ex = e.target.x - dx/d*(tr+7), ey = e.target.y - dy/d*(tr+7);
+            const dim = hSet && !hSet.has(e.source) && !hSet.has(e.target);
+            ctx.beginPath(); ctx.moveTo(sx, sy); ctx.lineTo(ex, ey);
+            ctx.strokeStyle = dim ? 'rgba(59,130,246,0.06)' : 'rgba(59,130,246,0.3)';
+            ctx.lineWidth = 1.5; ctx.stroke();
+            // 箭头
+            const ang = Math.atan2(ey-sy, ex-sx), as = 7;
+            ctx.beginPath(); ctx.moveTo(ex,ey);
+            ctx.lineTo(ex-as*Math.cos(ang-0.35), ey-as*Math.sin(ang-0.35));
+            ctx.lineTo(ex-as*Math.cos(ang+0.35), ey-as*Math.sin(ang+0.35));
+            ctx.closePath();
+            ctx.fillStyle = dim ? 'rgba(59,130,246,0.06)' : 'rgba(59,130,246,0.35)';
+            ctx.fill();
+        });
+
+        // 节点
+        this.nodes.forEach(n => {
+            const r = 8 + Math.min(n.degree*1.5, 10);
+            n.radius = r;
+            const col = this.colors[n.type] || this.colors.other;
+            const dim = hSet && !hSet.has(n);
+            const isHover = n === this.hoveredNode;
+
+            // 光晕
+            if (!dim) {
+                const g = ctx.createRadialGradient(n.x,n.y,r*0.3,n.x,n.y,r*2.5);
+                g.addColorStop(0, col+'35'); g.addColorStop(1, col+'00');
+                ctx.fillStyle = g;
+                ctx.beginPath(); ctx.arc(n.x,n.y,r*2.5,0,Math.PI*2); ctx.fill();
+            }
+
+            // 圆形
+            ctx.beginPath(); ctx.arc(n.x,n.y,r,0,Math.PI*2);
+            ctx.fillStyle = dim ? col+'25' : col;
+            ctx.fill();
+            ctx.strokeStyle = isHover ? '#fff' : (dim ? col+'15' : col+'70');
+            ctx.lineWidth = isHover ? 2.5 : 1.5; ctx.stroke();
+
+            // 标签
+            if (!dim) {
+                ctx.font = (isHover?'bold ':'')+'11px -apple-system,BlinkMacSystemFont,sans-serif';
+                ctx.textAlign = 'center'; ctx.textBaseline = 'top';
+                ctx.fillStyle = dim ? 'rgba(226,232,240,0.15)' : '#e2e8f0';
+                ctx.fillText(n.label, n.x, n.y + r + 5);
+            }
+        });
+
+        // Tooltip
+        if (this.hoveredNode) {
+            const n = this.hoveredNode;
+            const txt = `${n.name} (${n.type})`;
+            ctx.font = 'bold 12px -apple-system,sans-serif';
+            const tw = ctx.measureText(txt).width + 18;
+            const tx = Math.min(n.x - tw/2, w - tw - 8);
+            const ty = n.y - n.radius - 32;
+            // 背景
+            ctx.fillStyle = 'rgba(13,20,36,0.92)';
+            if (ctx.roundRect) {
+                ctx.beginPath(); ctx.roundRect(tx, ty, tw, 24, 6);
+                ctx.fill(); ctx.strokeStyle = 'rgba(59,130,246,0.4)'; ctx.lineWidth = 1; ctx.stroke();
+            } else {
+                ctx.fillRect(tx, ty, tw, 24);
+                ctx.strokeStyle = 'rgba(59,130,246,0.4)'; ctx.lineWidth = 1; ctx.strokeRect(tx, ty, tw, 24);
+            }
+            // 文字
+            ctx.fillStyle = '#e2e8f0'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+            ctx.fillText(txt, tx + tw/2, ty + 12);
+        }
+
+        // 右上角节点计数
+        if (this.nodes.length > 0) {
+            ctx.font = '11px monospace';
+            ctx.textAlign = 'right'; ctx.textBaseline = 'top';
+            ctx.fillStyle = 'rgba(59,130,246,0.6)';
+            ctx.fillText(`${this.nodes.length} nodes / ${this.edges.length} edges`, w - 12, 10);
+        }
+
+        ctx.restore(); // 恢复缩放/平移
+    }
+
+    _highlightSet() {
+        if (!this.highlightedNode) return null;
+        const s = new Set([this.highlightedNode]);
+        this.edges.forEach(e => {
+            if (e.source === this.highlightedNode) s.add(e.target);
+            if (e.target === this.highlightedNode) s.add(e.source);
+        });
+        return s;
+    }
+
+    _hit(x, y) {
+        // 将屏幕坐标转换为图谱坐标
+        const gx = (x - this.offsetX - this.width/2) / this.scale + this.width/2;
+        const gy = (y - this.offsetY - this.height/2) / this.scale + this.height/2;
+        for (let i = this.nodes.length-1; i >= 0; i--) {
+            const n = this.nodes[i];
+            const r = (n.radius || 10) + 5;
+            if ((gx-n.x)**2 + (gy-n.y)**2 < r*r) return n;
+        }
+        return null;
+    }
+
+    resetView() {
+        this.scale = 1; this.offsetX = 0; this.offsetY = 0;
+        const slider = document.getElementById('graphZoom');
+        const label = document.getElementById('graphZoomLabel');
+        if (slider) slider.value = 100;
+        if (label) label.textContent = '100%';
+    }
+
+    _setZoom(val) {
+        this.scale = val / 100;
+        const label = document.getElementById('graphZoomLabel');
+        if (label) label.textContent = val + '%';
+    }
+
+    /* ---- 交互事件 ---- */
+    _initEvents() {
+        const c = this.canvas;
+        const self = this;
+
+        // 坐标转换：屏幕 → 图谱
+        function toGraph(sx, sy) {
+            return {
+                x: (sx - self.offsetX - self.width/2) / self.scale + self.width/2,
+                y: (sy - self.offsetY - self.height/2) / self.scale + self.height/2,
+            };
+        }
+
+        c.addEventListener('mousemove', e => {
+            const r = c.getBoundingClientRect();
+            this.mouseX = e.clientX - r.left; this.mouseY = e.clientY - r.top;
+            if (this.draggedNode) {
+                const g = toGraph(this.mouseX, this.mouseY);
+                this.draggedNode.x = g.x; this.draggedNode.y = g.y;
+                this.draggedNode.vx = 0; this.draggedNode.vy = 0;
+                this.alpha = Math.max(this.alpha, 0.1);
+            } else {
+                const h = this._hit(this.mouseX, this.mouseY);
+                this.hoveredNode = h;
+                c.style.cursor = h ? 'pointer' : 'grab';
+            }
+        });
+        c.addEventListener('mousedown', e => {
+            const r = c.getBoundingClientRect();
+            const x = e.clientX-r.left, y = e.clientY-r.top;
+            const h = this._hit(x, y);
+            if (h) { this.draggedNode = h; c.style.cursor = 'grabbing'; e.preventDefault(); }
+        });
+        c.addEventListener('mouseup', () => {
+            if (this.draggedNode) { this.draggedNode = null; c.style.cursor = 'grab'; }
+        });
+        c.addEventListener('click', e => {
+            const r = c.getBoundingClientRect();
+            const h = this._hit(e.clientX-r.left, e.clientY-r.top);
+            this.highlightedNode = h || null;
+        });
+        c.addEventListener('mouseleave', () => { this.hoveredNode = null; });
+
+        // 鼠标滚轮缩放
+        c.addEventListener('wheel', e => {
+            e.preventDefault();
+            const delta = e.deltaY > 0 ? -8 : 8;
+            const newVal = Math.max(30, Math.min(250, Math.round(this.scale * 100) + delta));
+            this._setZoom(newVal);
+            const slider = document.getElementById('graphZoom');
+            if (slider) slider.value = newVal;
+        }, {passive: false});
+
+        // 缩放滑块
+        const slider = document.getElementById('graphZoom');
+        if (slider) {
+            slider.addEventListener('input', e => {
+                this._setZoom(parseInt(e.target.value));
+            });
+        }
+
+        // Touch
+        c.addEventListener('touchstart', e => {
+            const t = e.touches[0], r = c.getBoundingClientRect();
+            const x = t.clientX-r.left, y = t.clientY-r.top;
+            const h = this._hit(x,y);
+            if (h) { this.draggedNode = h; e.preventDefault(); }
+        }, {passive:false});
+        c.addEventListener('touchmove', e => {
+            if (this.draggedNode) {
+                const t = e.touches[0], r = c.getBoundingClientRect();
+                const g = toGraph(t.clientX-r.left, t.clientY-r.top);
+                this.draggedNode.x = g.x; this.draggedNode.y = g.y;
+                this.alpha = Math.max(this.alpha, 0.1);
+                e.preventDefault();
+            }
+        }, {passive:false});
+        c.addEventListener('touchend', () => { this.draggedNode = null; });
+    }
+
+    stop() { this.running = false; }
+    reset() {
+        this.stop(); this.nodes = []; this.edges = [];
+        this.nodeMap = {}; this.highlightedNode = null;
+        const ctx = this.ctx;
+        ctx.clearRect(0, 0, this.width, this.height);
+    }
+}
+
+// ==================== Typing Controller ====================
+// Controls display speed of streamed tokens
+class TyperCtrl {
+    constructor(el, opts = {}) {
+        this.el = el;
+        this.queue = '';
+        this.displayed = '';
+        this.speed = opts.speed || 18;  // ms per char
+        this.batchSize = opts.batchSize || 4;
+        this.timer = null;
+        this.scrollParent = opts.scrollParent || null;
+    }
+
+    push(text) {
+        this.queue = text.slice(this.displayed.length + this.queue.length);
+        if (!this.timer) this._tick();
+    }
+
+    setFull(text) {
+        // Immediately set full text (for final flush)
+        this.displayed = text;
+        this.queue = '';
+        this.el.innerHTML = parseMarkdown(text);
+        this._scroll();
+        if (this.timer) { clearInterval(this.timer); this.timer = null; }
+    }
+
+    _tick() {
+        this.timer = setInterval(() => {
+            if (this.queue.length === 0) {
+                clearInterval(this.timer);
+                this.timer = null;
+                return;
+            }
+            const n = Math.min(this.batchSize, this.queue.length);
+            this.displayed += this.queue.slice(0, n);
+            this.queue = this.queue.slice(n);
+            this.el.innerHTML = parseMarkdown(this.displayed);
+            this._scroll();
+        }, this.speed);
+    }
+
+    _scroll() {
+        const sp = this.scrollParent;
+        if (sp) sp.scrollTop = sp.scrollHeight;
+    }
+
+    destroy() {
+        if (this.timer) { clearInterval(this.timer); this.timer = null; }
+    }
+}
+
+// ==================== Status Bar Helper ====================
+function addStatus(container, text) {
+    const id = 'st-' + Date.now() + Math.random().toString(36).slice(2, 6);
+    container.insertAdjacentHTML('beforeend',
+        `<div class="status-bar" id="${id}"><div class="spinner"></div><span>${esc(text)}</span></div>`
+    );
+    return id;
+}
+function updateStatus(id, text, state) {
+    const el = document.getElementById(id);
+    if (!el) return;
+    el.querySelector('span').textContent = text;
+    if (state === 'done') el.classList.add('done');
+    if (state === 'error') el.classList.add('error');
+}
+
+// ==================== Streaming API ====================
+async function streamAPI(url, query, onToken, onStatus, onDone) {
+    const resp = await fetch(url, {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({query}),
+    });
+    const reader = resp.body.getReader();
+    const dec = new TextDecoder();
+    let buf = '', full = '';
+
+    while (true) {
+        const {done, value} = await reader.read();
+        if (done) break;
+        buf += dec.decode(value, {stream: true});
+        const lines = buf.split('\n');
+        buf = lines.pop();
+        for (const line of lines) {
+            if (!line.startsWith('data: ')) continue;
+            try {
+                const d = JSON.parse(line.slice(6));
+                if (d.error) { onToken('\n\n!!! Error: ' + d.error); continue; }
+                if (d.status && onStatus) { onStatus(d.status); continue; }
+                if (d.done) { if (onDone) onDone(); continue; }
+                if (d.token) { full += d.token; onToken(full); }
+            } catch(e) {}
+        }
+    }
+    if (onDone) onDone();
+    return full;
+}
+
+// ==================== Page 1: Chat ====================
+let chatBusy = false;
+
+function sendChat(text) {
+    const input = document.getElementById('chatInput');
+    const q = text || input.value.trim();
+    if (!q || chatBusy) return;
+
+    document.getElementById('chatWelcome').style.display = 'none';
+    const area = document.getElementById('chatMessages');
+
+    // User message
+    area.insertAdjacentHTML('beforeend',
+        `<div class="msg user"><div class="msg-body">${esc(q)}</div><div class="msg-avatar">&#128100;</div></div>`);
+
+    // Assistant placeholder
+    const msgId = 'msg-' + Date.now();
+    area.insertAdjacentHTML('beforeend',
+        `<div class="msg assistant">
+            <div class="msg-avatar">&#129516;</div>
+            <div style="flex:1;">
+                <div class="status-bar" id="${msgId}-status"><div class="spinner"></div><span>&#27491;&#22312;&#24605;&#32771;&#20013;...</span></div>
+                <div class="msg-body md-content" id="${msgId}"><div class="typing-dots"><span></span><span></span><span></span></div></div>
+            </div>
+        </div>`);
+    area.scrollTop = area.scrollHeight;
+
+    input.value = '';
+    chatBusy = true;
+    document.getElementById('chatSendBtn').disabled = true;
+
+    const el = document.getElementById(msgId);
+    const statusEl = document.getElementById(msgId + '-status');
+    const typer = new TyperCtrl(el, { speed: 18, batchSize: 4, scrollParent: area });
+
+    streamAPI('/api/chat', q,
+        full => {
+            // Hide status bar on first token
+            if (statusEl && statusEl.style.display !== 'none') {
+                statusEl.style.display = 'none';
+            }
+            typer.push(full);
+        },
+        status => {
+            if (statusEl) statusEl.querySelector('span').textContent = status;
+        },
+        () => {
+            typer.setFull(typer.displayed + typer.queue);
+            chatBusy = false;
+            document.getElementById('chatSendBtn').disabled = false;
+        }
+    );
+}
+
+// ==================== Document Upload & Analysis ====================
+let selectedDocFile = null;
+
+function onDocFileSelected(input) {
+    const file = input.files[0];
+    if (!file) return;
+
+    selectedDocFile = file;
+    const sizeKB = (file.size / 1024).toFixed(1);
+    const chipArea = document.getElementById('docChipArea');
+
+    const iconMap = { 'pdf': '📕', 'docx': '📘', 'doc': '📘', 'txt': '📄', 'md': '📝' };
+    const ext = file.name.split('.').pop().toLowerCase();
+    const icon = iconMap[ext] || '📄';
+
+    chipArea.innerHTML = `<div class="doc-chip">
+        <span class="chip-icon">${icon}</span>
+        <span class="chip-name">${esc(file.name)}</span>
+        <span class="chip-size">${sizeKB} KB</span>
+        <button class="chip-remove" onclick="removeDocFile()" title="移除">&times;</button>
+    </div>`;
+
+    // Auto-trigger analysis
+    sendDocAnalysis();
+}
+
+function removeDocFile() {
+    selectedDocFile = null;
+    document.getElementById('docChipArea').innerHTML = '';
+    document.getElementById('docFileInput').value = '';
+}
+
+async function sendDocAnalysis() {
+    if (!selectedDocFile || chatBusy) return;
+    const file = selectedDocFile;
+
+    // Hide welcome
+    document.getElementById('chatWelcome').style.display = 'none';
+    const area = document.getElementById('chatMessages');
+
+    // User message
+    const sizeKB = (file.size / 1024).toFixed(1);
+    const ext = file.name.split('.').pop().toLowerCase();
+    const iconMap = { 'pdf': '📕', 'docx': '📘', 'doc': '📘', 'txt': '📄', 'md': '📝' };
+    const icon = iconMap[ext] || '📄';
+
+    area.insertAdjacentHTML('beforeend',
+        `<div class="msg user">
+            <div class="msg-body">
+                ${icon} 上传文献: <strong>${esc(file.name)}</strong><br>
+                <span style="font-size:12px;opacity:0.8;">${sizeKB} KB · 请进行六维度结构化分析</span>
+            </div>
+            <div class="msg-avatar">&#128100;</div>
+        </div>`);
+
+    // Assistant placeholder
+    const msgId = 'doc-' + Date.now();
+    area.insertAdjacentHTML('beforeend',
+        `<div class="msg assistant">
+            <div class="msg-avatar">&#128214;</div>
+            <div style="flex:1;">
+                <div class="status-bar" id="${msgId}-status"><div class="spinner"></div><span>&#27491;&#22312;&#35299;&#26512;&#25991;&#26723;...</span></div>
+                <div class="msg-body md-content" id="${msgId}"><div class="typing-dots"><span></span><span></span><span></span></div></div>
+            </div>
+        </div>`);
+    area.scrollTop = area.scrollHeight;
+
+    // Clear file state
+    removeDocFile();
+
+    chatBusy = true;
+    document.getElementById('chatSendBtn').disabled = true;
+    document.getElementById('attachBtn').disabled = true;
+
+    const el = document.getElementById(msgId);
+    const statusEl = document.getElementById(msgId + '-status');
+    const typer = new TyperCtrl(el, { speed: 14, batchSize: 5, scrollParent: area });
+
+    // Upload file via FormData
+    try {
+        const formData = new FormData();
+        formData.append('file', file);
+
+        const resp = await fetch('/api/doc-analyze', {
+            method: 'POST',
+            body: formData,
+        });
+
+        const reader = resp.body.getReader();
+        const dec = new TextDecoder();
+        let buf = '', full = '';
+
+        while (true) {
+            const {done, value} = await reader.read();
+            if (done) break;
+            buf += dec.decode(value, {stream: true});
+            const lines = buf.split('\n');
+            buf = lines.pop();
+
+            for (const line of lines) {
+                if (!line.startsWith('data: ')) continue;
+                try {
+                    const d = JSON.parse(line.slice(6));
+                    if (d.error) {
+                        typer.push(full + '\n\n!!! Error: ' + d.error);
+                        continue;
+                    }
+                    if (d.status) {
+                        if (statusEl) statusEl.querySelector('span').textContent = d.status;
+                        continue;
+                    }
+                    if (d.done) {
+                        typer.setFull(typer.displayed + typer.queue);
+                        continue;
+                    }
+                    if (d.token) {
+                        if (statusEl && statusEl.style.display !== 'none') {
+                            statusEl.style.display = 'none';
+                        }
+                        full += d.token;
+                        typer.push(full);
+                        area.scrollTop = area.scrollHeight;
+                    }
+                } catch(e) {}
+            }
+        }
+
+        typer.setFull(typer.displayed + typer.queue);
+
+    } catch (err) {
+        el.innerHTML = '<p style="color:var(--error);">文档分析请求失败: ' + esc(err.message) + '</p>';
+    }
+
+    chatBusy = false;
+    document.getElementById('chatSendBtn').disabled = false;
+    document.getElementById('attachBtn').disabled = false;
+}
+
+// ==================== Page 2: Insight ====================
+let insightBusy = false;
+
+async function runInsight() {
+    const input = document.getElementById('insightInput');
+    const q = input.value.trim();
+    if (!q || insightBusy) return;
+    insightBusy = true;
+    document.getElementById('insightBtn').disabled = true;
+
+    const wf = document.getElementById('insightWorkflow');
+    wf.style.display = 'block';
+    resetNodes('wf-', ['plan','lit','know','report'], ['arrow-1','arrow-2','arrow-3']);
+
+    const statusBox = document.getElementById('insightStatus');
+    statusBox.innerHTML = '';
+    const result = document.getElementById('insightResult');
+    result.innerHTML = '';
+
+    // 重置图谱容器
+    const graphWrap = document.getElementById('insightGraphWrap');
+    graphWrap.style.display = 'none';
+    const graphContainer = document.getElementById('graphContainer');
+    graphContainer.innerHTML = '';
+
+    const typer = new TyperCtrl(result, { speed: 14, batchSize: 5, scrollParent: result.parentElement });
+
+    // Step 1: Planner
+    setNode('wf-plan', 'active', '&#35268;&#21010;&#20013;...');
+    let stId = addStatus(statusBox, '&#127919; Planner: &#27491;&#22312;&#20998;&#26512;&#26597;&#35810;&#24847;&#22270;...');
+    await sleep(1000);
+    updateStatus(stId, 'Planner: &#23436;&#25104;&#35268;&#21010;', 'done');
+    setNode('wf-plan', 'done', '&#10003;');
+    document.getElementById('arrow-1').classList.add('active');
+
+    // Step 2: Literature Agent
+    setNode('wf-lit', 'active', '&#26816;&#32034;&#20013;...');
+    let fullText = '';
+    let lastStatus = '';
+
+    await streamAPI('/api/literature', q,
+        full => {
+            fullText = full;
+            typer.push(full);
+        },
+        status => {
+            if (status !== lastStatus) {
+                if (lastStatus) {
+                    const prevId = statusBox.lastElementChild?.id;
+                    if (prevId) updateStatus(prevId, lastStatus.replace(/^\S+\s*/, ''), 'done');
+                }
+                stId = addStatus(statusBox, status);
+                lastStatus = status;
+                // Scroll
+                result.parentElement.scrollTop = result.parentElement.scrollHeight;
+            }
+        },
+        () => {
+            typer.setFull(typer.displayed + typer.queue);
+        }
+    );
+
+    // Mark all remaining status done
+    statusBox.querySelectorAll('.status-bar:not(.done)').forEach(el => {
+        el.classList.add('done');
+    });
+
+    setNode('wf-lit', 'done', '&#10003;');
+    document.getElementById('arrow-2').classList.add('active');
+
+    // Step 3: Knowledge Agent
+    setNode('wf-know', 'active', '&#26500;&#24314;&#20013;...');
+    stId = addStatus(statusBox, '&#129504; Knowledge Agent: &#27491;&#22312;&#26500;&#24314;&#30693;&#35782;&#22270;&#35889;...');
+
+    // 初始化知识图谱可视化
+    graphWrap.style.display = 'block';
+    console.log('[Insight] showing graph, container size:', document.getElementById('graphContainer').offsetWidth, 'x', document.getElementById('graphContainer').offsetHeight);
+    const kg = new KnowledgeGraph('graphContainer');
+
+    await sleep(500);
+    let knowText = '';
+    let lastParseLen = 0;
+    await streamAPI('/api/knowledge', q,
+        full => {
+            knowText = full;
+            typer.push(fullText + '\n\n---\n\n' + knowText);
+            // 每收到 80 个新字符就重新解析一次图谱
+            if (full.length - lastParseLen > 80) {
+                kg.parse(full);
+                lastParseLen = full.length;
+            }
+        },
+        status => {
+            stId = addStatus(statusBox, status);
+        },
+        () => {
+            // 最终解析完整文本
+            kg.parse(knowText);
+            typer.setFull(fullText + '\n\n---\n\n' + knowText);
+        }
+    );
+
+    // Final render
+    kg.parse(knowText);
+    typer.setFull(fullText + '\n\n---\n\n' + knowText);
+
+    updateStatus(stId, 'Knowledge Agent: &#23436;&#25104;', 'done');
+    setNode('wf-know', 'done', '&#10003;');
+    document.getElementById('arrow-3').classList.add('active');
+    setNode('wf-report', 'done', '&#10003; &#23436;&#25104;');
+
+    insightBusy = false;
+    document.getElementById('insightBtn').disabled = false;
+}
+
+// ==================== Page 3: Hypothesis ====================
+let hypBusy = false;
+
+async function runHypothesis() {
+    const input = document.getElementById('hypInput');
+    const q = input.value.trim();
+    if (!q || hypBusy) return;
+    hypBusy = true;
+    document.getElementById('hypBtn').disabled = true;
+
+    const wf = document.getElementById('hypWorkflow');
+    wf.style.display = 'block';
+    resetNodes('hw-', ['lit','know','hyp','ideas'], ['harrow-1','harrow-2','harrow-3']);
+    document.getElementById('hypCards').innerHTML = '';
+
+    const statusBox = document.getElementById('hypStatus');
+    statusBox.innerHTML = '';
+    const result = document.getElementById('hypResult');
+    result.innerHTML = '';
+
+    const typer = new TyperCtrl(result, { speed: 14, batchSize: 5, scrollParent: result.parentElement });
+
+    let fullText = '';
+    await streamAPI('/api/hypothesis', q,
+        full => {
+            fullText = full;
+            typer.push(full);
+        },
+        status => {
+            addStatus(statusBox, status);
+            result.parentElement.scrollTop = result.parentElement.scrollHeight;
+
+            // Update workflow nodes based on status
+            if (status.includes('Literature') || status.includes('PubMed')) {
+                setNode('hw-lit', 'active', '&#26816;&#32034;&#20013;...');
+            } else if (status.includes('Knowledge') || status.includes('&#30693;&#35782;')) {
+                setNode('hw-lit', 'done', '&#10003;');
+                document.getElementById('harrow-1').classList.add('active');
+                setNode('hw-know', 'active', '&#25552;&#21462;&#20013;...');
+            } else if (status.includes('Hypothesis') || status.includes('&#20551;&#35774;') || status.includes('&#25512;&#29702;')) {
+                setNode('hw-know', 'done', '&#10003;');
+                document.getElementById('harrow-2').classList.add('active');
+                setNode('hw-hyp', 'active', '&#25512;&#29702;&#20013;...');
+            } else if (status.includes('&#29983;&#25104;') || status.includes('&#20551;&#35774;')) {
+                // continue
+            }
+        },
+        () => {
+            typer.setFull(typer.displayed + typer.queue);
+        }
+    );
+
+    setNode('hw-hyp', 'done', '&#10003;');
+    document.getElementById('harrow-3').classList.add('active');
+    setNode('hw-ideas', 'done', '&#10003; &#23436;&#25104;');
+
+    // Mark all status done
+    statusBox.querySelectorAll('.status-bar:not(.done)').forEach(el => el.classList.add('done'));
+
+    // Try to extract hypothesis cards
+    buildHypCards(fullText);
+
+    hypBusy = false;
+    document.getElementById('hypBtn').disabled = false;
+}
+
+function buildHypCards(text) {
+    const container = document.getElementById('hypCards');
+    const parts = text.split(/(?=假设\s*\d|假设\d|##\s*假设|###\s*假设)/i);
+    if (parts.length < 2) return;
+
+    let idx = 0;
+    parts.forEach(part => {
+        if (!part.trim() || part.length < 20) return;
+        idx++;
+        const titleMatch = part.match(/(?:假设\s*\d+[：:．.\s]*)(.+)/);
+        const title = titleMatch ? titleMatch[1].replace(/\*+/g, '').trim().slice(0, 60) : `Hypothesis ${idx}`;
+
+        const expMatch = part.match(/(?:RNA-seq|Western|PCR|CRISPR|测序|免疫|细胞|动物|流式|芯片|质谱)/gi);
+        const experiments = expMatch ? [...new Set(expMatch)].slice(0, 4) : [];
+
+        container.insertAdjacentHTML('beforeend', `
+            <div class="hyp-card" style="animation: fadeUp 0.4s ease ${idx * 0.15}s both;">
+                <div class="hyp-badge">Hypothesis ${idx}</div>
+                <h4>${esc(title)}</h4>
+                <p>${esc(part.slice(0, 200).replace(/[#*]+/g, '').replace(/\n/g, ' ').trim())}...</p>
+                ${experiments.length ? `
+                <div class="hyp-experiments">
+                    <h5>&#39564;&#35777;&#26041;&#26696;</h5>
+                    ${experiments.map(e => `<span class="exp-tag">${esc(e.slice(0,30))}</span>`).join('')}
+                </div>` : ''}
+            </div>
+        `);
+    });
+}
+
+// ==================== Workflow Helpers ====================
+function resetNodes(prefix, nodes, arrows) {
+    nodes.forEach(n => {
+        const el = document.getElementById(prefix + n);
+        if (el) { el.className = 'agent-node'; el.querySelector('.node-status').textContent = '等待'; }
+    });
+    arrows.forEach(a => {
+        const el = document.getElementById(a);
+        if (el) el.classList.remove('active');
+    });
+}
+
+function setNode(id, state, text) {
+    const el = document.getElementById(id);
+    if (!el) return;
+    el.className = 'agent-node ' + state;
+    el.querySelector('.node-status').innerHTML = text;
+}
+
+// ==================== Page 4: Protocol ====================
+let protocolBusy = false;
+let protocolFullText = '';
+
+async function runProtocol() {
+    const input = document.getElementById('protocolInput');
+    const q = input.value.trim();
+    if (!q || protocolBusy) return;
+    protocolBusy = true;
+    protocolFullText = '';
+    document.getElementById('protocolBtn').disabled = true;
+
+    const wf = document.getElementById('protocolWorkflow');
+    wf.style.display = 'block';
+    resetNodes('pw-', ['lit','know','hyp','proto'], ['parr-1','parr-2','parr-3']);
+
+    const statusBox = document.getElementById('protocolStatus');
+    statusBox.innerHTML = '';
+    const result = document.getElementById('protocolResult');
+    result.innerHTML = '';
+    document.getElementById('protocolExportBar').style.display = 'none';
+
+    const typer = new TyperCtrl(result, { speed: 10, batchSize: 6, scrollParent: result.parentElement });
+
+    // Track which workflow step we're on
+    let currentStep = 'lit';
+
+    await streamAPI('/api/protocol', q,
+        full => {
+            protocolFullText = full;
+            typer.push(full);
+            // Update workflow based on content
+            if (full.includes('Step 2') || full.includes('Knowledge')) {
+                if (currentStep === 'lit') {
+                    setNode('pw-lit', 'done', '&#10003;');
+                    document.getElementById('parr-1').classList.add('active');
+                    setNode('pw-know', 'active', '构建中...');
+                    currentStep = 'know';
+                }
+            }
+            if (full.includes('Step 3') || full.includes('Hypothesis')) {
+                if (currentStep === 'know') {
+                    setNode('pw-know', 'done', '&#10003;');
+                    document.getElementById('parr-2').classList.add('active');
+                    setNode('pw-hyp', 'active', '推理中...');
+                    currentStep = 'hyp';
+                }
+            }
+            if (full.includes('Step 4') || full.includes('Protocol Agent')) {
+                if (currentStep === 'hyp') {
+                    setNode('pw-hyp', 'done', '&#10003;');
+                    document.getElementById('parr-3').classList.add('active');
+                    setNode('pw-proto', 'active', '生成中...');
+                    currentStep = 'proto';
+                }
+            }
+        },
+        status => {
+            addStatus(statusBox, status);
+            result.parentElement.scrollTop = result.parentElement.scrollHeight;
+            // Also update workflow from status
+            if (status.includes('Step 1') && currentStep === 'lit') {
+                setNode('pw-lit', 'active', '检索中...');
+            }
+        },
+        () => {
+            typer.setFull(typer.displayed + typer.queue);
+        }
+    );
+
+    // Finalize all nodes
+    if (currentStep !== 'proto') {
+        setNode('pw-lit', 'done', '&#10003;');
+        document.getElementById('parr-1').classList.add('active');
+    }
+    setNode('pw-know', 'done', '&#10003;');
+    document.getElementById('parr-2').classList.add('active');
+    setNode('pw-hyp', 'done', '&#10003;');
+    document.getElementById('parr-3').classList.add('active');
+    setNode('pw-proto', 'done', '&#10003; 完成');
+
+    statusBox.querySelectorAll('.status-bar:not(.done)').forEach(el => el.classList.add('done'));
+
+    // Show export button
+    document.getElementById('protocolExportBar').style.display = 'flex';
+
+    protocolBusy = false;
+    document.getElementById('protocolBtn').disabled = false;
+}
+
+async function exportProtocolPDF() {
+    if (!protocolFullText) { alert('请先生成实验方案'); return; }
+    const topic = document.getElementById('protocolInput').value.trim() || '实验方案';
+
+    // Send to backend for styled HTML generation
+    const resp = await fetch('/api/export-pdf', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({ content: protocolFullText, title: topic }),
+    });
+    const html = await resp.text();
+
+    // Open in new window for printing
+    const win = window.open('', '_blank');
+    win.document.write(html);
+    win.document.close();
+
+    // Auto-trigger print dialog after a short delay
+    setTimeout(() => { win.print(); }, 500);
+}
+
+// ==================== Canvas Background ====================
+(function() {
+    const c = document.getElementById('bg-canvas');
+    const ctx = c.getContext('2d');
+    let W, H, pts = [];
+
+    function resize() {
+        W = c.width = window.innerWidth;
+        H = c.height = window.innerHeight;
+        pts = Array.from({length: 45}, () => ({
+            x: Math.random() * W, y: Math.random() * H,
+            vx: (Math.random() - 0.5) * 0.4, vy: (Math.random() - 0.5) * 0.4,
+            r: Math.random() * 2 + 0.8,
+        }));
+    }
+
+    function draw() {
+        ctx.clearRect(0, 0, W, H);
+        pts.forEach(p => {
+            p.x += p.vx; p.y += p.vy;
+            if (p.x < 0 || p.x > W) p.vx *= -1;
+            if (p.y < 0 || p.y > H) p.vy *= -1;
+            ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+            ctx.fillStyle = 'rgba(59,130,246,0.4)'; ctx.fill();
+        });
+        for (let i = 0; i < pts.length; i++) {
+            for (let j = i + 1; j < pts.length; j++) {
+                const dx = pts[i].x - pts[j].x, dy = pts[i].y - pts[j].y;
+                const d = Math.sqrt(dx * dx + dy * dy);
+                if (d < 140) {
+                    ctx.beginPath(); ctx.moveTo(pts[i].x, pts[i].y); ctx.lineTo(pts[j].x, pts[j].y);
+                    ctx.strokeStyle = `rgba(59,130,246,${0.12 * (1 - d / 140)})`; ctx.lineWidth = 0.6; ctx.stroke();
+                }
+            }
+        }
+        requestAnimationFrame(draw);
+    }
+
+    window.addEventListener('resize', resize);
+    resize(); draw();
+})();
+</script>
+
+</body>
+</html>
